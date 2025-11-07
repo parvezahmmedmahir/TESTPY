@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QBT X-MAHIR BOT PRO V3 - Python Edition</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+</head>
+<body data-device="{{ device_type }}">
+    <div id="notification" style="display: none;">
+        <div class="close-btn" onclick="document.getElementById('notification').style.display='none'">✕</div>
+        <h3>🚀 Join MAHIR Telegram Channel</h3>
+        <p>Get latest updates & premium signals!</p>
+        <a href="https://t.me/MAHIR_SIGNAL_ROBO" target="_blank">
+            <button><span>📲 Join Telegram Now</span></button>
+        </a>
+    </div>
+
+    <div class="container">
+        <div class="header">
+            <h1>🚀 QBT X-MAHIR BOT PRO V3</h1>
+            <div class="owner">👤 Owner: MAHIR | Python Flask Edition | Device: {{ device_type.upper() }}</div>
+        </div>
+        
+        <div class="stats-grid">
+            <div class="stat-card">
+                <h4>Total Signals</h4>
+                <div class="value" id="totalSignals">{{ stats.total_signals }}</div>
+            </div>
+            <div class="stat-card">
+                <h4>Win Rate</h4>
+                <div class="value" id="winRate">{{ stats.win_rate }}%</div>
+            </div>
+            <div class="stat-card">
+                <h4>Profit/Loss</h4>
+                <div class="value" id="totalProfit">${{ stats.total_profit }}</div>
+            </div>
+            <div class="stat-card">
+                <h4>Win Streak</h4>
+                <div class="value" id="winStreak">{{ stats.win_streak }}</div>
+            </div>
+        </div>
+        
+        <div class="grid">
+            <div class="panel">
+                <h2>⚙️ Trading Configuration</h2>
+                
+                <div class="form-group">
+                    <label>Strategy</label>
+                    <select id="strategy">
+                        {% for key, strategy in strategies.items() %}
+                        <option value="{{ key }}">{{ strategy.name }}</option>
+                        {% endfor %}
+                    </select>
+                    
+                    <div class="strategy-info" id="strategyInfo">
+                        <strong>{{ strategies.xmahir.name }}:</strong> {{ strategies.xmahir.description }}
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label>Primary Indicator</label>
+                    <select id="indicator">
+                        {% for indicator in indicators %}
+                        <option value="{{ indicator }}">{{ indicator }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label>Timeframe</label>
+                    <select id="timeframe">
+                        {% for timeframe in timeframes %}
+                        <option value="{{ timeframe.value }}">{{ timeframe.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label>Currency Pair</label>
+                    <select id="pair">
+                        {% for pair in pairs %}
+                        <option value="{{ pair }}">{{ pair }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label>Trade Amount</label>
+                    <select id="tradeAmount">
+                        {% for amount in trade_amounts %}
+                        <option value="{{ amount.value }}">{{ amount.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                
+                <div class="profit-display">
+                    <h3>💰 CURRENT TRADE</h3>
+                    <div class="amount">$1 ONLY</div>
+                    <div class="recovery-info">
+                        <div>
+                            <div class="label">Potential Win</div>
+                            <div class="value">$0.85</div>
+                        </div>
+                        <div>
+                            <div class="label">Potential Loss</div>
+                            <div class="value">$1.00</div>
+                        </div>
+                        <div>
+                            <div class="label">Win Rate</div>
+                            <div class="value" id="currentWinRate">85%</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="control-buttons">
+                    <button class="btn-sure-shot" onclick="activateSureShotMode()">
+                        <span>🎯 SURE SHOT MODE</span>
+                    </button>
+                    <button class="btn-primary" onclick="generateSignal()">
+                        <span>📊 GENERATE SIGNAL</span>
+                    </button>
+                    <button class="btn-auto" id="autoBtn" onclick="toggleAutoMode()">
+                        <span>⏯️ AUTO: OFF</span>
+                    </button>
+                </div>
+                
+                <div id="output">📡 Python Flask Server Ready - Waiting for signal generation...</div>
+            </div>
+            
+            <div class="chart-container">
+                <h2>📈 Live Market Chart</h2>
+                <div id="tradingview_chart"></div>
+                <div id="log">📘 Python Backend Initialized - Device: {{ device_type.upper() }} - Ready for trading...</div>
+            </div>
+        </div>
+        
+        <div class="signal-history">
+            <h2>📊 Signal History & Results</h2>
+            <table class="signal-table">
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Pair</th>
+                        <th>Strategy</th>
+                        <th>Signal</th>
+                        <th>Amount</th>
+                        <th>P/L</th>
+                        <th>Result</th>
+                    </tr>
+                </thead>
+                <tbody id="signalHistory">
+                    <tr>
+                        <td colspan="7" style="text-align: center; color: var(--text-dim);">No signals yet. Generate your first signal to start trading!</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        let autoMode = false;
+        let autoInterval;
+        let sureShotMode = false;
+
+        // Initialize TradingView chart
+        function initTradingView() {
+            if (typeof TradingView === 'undefined') {
+                setTimeout(initTradingView, 100);
+                return;
+            }
+            loadChart();
+        }
+
+        function loadChart(symbol = "EURUSD") {
+            if (typeof TradingView === 'undefined') {
+                console.log('TradingView library not loaded yet');
+                setTimeout(() => loadChart(symbol), 100);
+                return;
+            }
+            
+            const container = document.getElementById('tradingview_chart');
+            container.innerHTML = '';
+            
+            new TradingView.widget({
+                width: "100%",
+                height: 500,
+                symbol: `FX:${symbol}`,
+                interval: "1",
+                timezone: "Etc/UTC",
+                theme: "dark",
+                style: "1",
+                locale: "en",
+                toolbar_bg: "#0a0a14",
+                enable_publishing: false,
+                allow_symbol_change: true,
+                save_image: false,
+                container_id: "tradingview_chart",
+                studies: [
+                    "RSI@tv-basicstudies",
+                    "MACD@tv-basicstudies",
+                    "BB@tv-basicstudies",
+                    "Volume@tv-basicstudies"
+                ]
+            });
+            
+            log(`📊 Chart loaded: ${symbol} (M1) - Python Flask Edition`);
+        }
+
+        function get(id) {
+            return document.getElementById(id).value;
+        }
+
+        function display(id, msg) {
+            document.getElementById(id).innerHTML = msg;
+        }
+
+        function log(msg) {
+            const logBox = document.getElementById("log");
+            const timestamp = new Date().toLocaleTimeString();
+            logBox.innerHTML += `\n[${timestamp}] ${msg}`;
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        async function generateSignal() {
+            const strategy = get("strategy");
+            const pair = get("pair");
+            const tradeAmount = get("tradeAmount");
+            
+            display("output", "📊 ANALYZING MARKET...\n━━━━━━━━━━━━━━━━━━━━━━\n🔍 Python backend processing...");
+
+            try {
+                const response = await fetch('/generate-signal', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        strategy: strategy,
+                        pair: pair,
+                        trade_amount: tradeAmount,
+                        is_sure_shot: sureShotMode
+                    })
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    const signal = data.signal;
+                    const profitPotential = (signal.amount * 0.85).toFixed(2);
+                    
+                    const signalMsg = `📊 TRADING SIGNAL GENERATED\n` +
+                                     `━━━━━━━━━━━━━━━━━━━━━━\n` +
+                                     `🎯 STRATEGY: ${signal.strategy}\n` +
+                                     `💱 PAIR: ${signal.pair}\n` +
+                                     `⏰ TIME: ${signal.time}\n` +
+                                     `⏱️ TIMEFRAME: M1\n` +
+                                     `📊 SIGNAL: ${signal.signal === 'CALL' ? '🟢 CALL' : '🔴 PUT'}\n` +
+                                     `💪 STRENGTH: ${signal.strength}\n` +
+                                     `🎯 CONFIDENCE: ${signal.confidence}%\n` +
+                                     `💰 TRADE AMOUNT: $${signal.amount.toFixed(2)}\n` +
+                                     `💸 POTENTIAL PROFIT: $${profitPotential}\n` +
+                                     `━━━━━━━━━━━━━━━━━━━━━━`;
+                    
+                    display("output", signalMsg);
+                    log(`✅ Python Generated ${signal.signal} signal for ${signal.pair}`);
+                    
+                    updateHistoryTable();
+                    updateStats(data.stats);
+                    loadChart(pair);
+                    
+                    // Auto-confirm result after 60 seconds
+                    setTimeout(() => confirmTradeResult(0), 60000);
+                    
+                    sureShotMode = false;
+                }
+            } catch (error) {
+                console.error('Error generating signal:', error);
+                log('❌ Error generating signal - Python backend issue');
+            }
+        }
+
+        async function confirmTradeResult(signalIndex) {
+            try {
+                const response = await fetch(`/confirm-result/${signalIndex}`, {
+                    method: 'POST'
+                });
+
+                const data = await response.json();
+                
+                if (data.success) {
+                    const signal = data.signal;
+                    
+                    if (signal.result === 'WIN') {
+                        log(`✅ TRADE RESULT: WIN - ${signal.signal} on ${signal.pair} | Profit: $${signal.actual_profit.toFixed(2)}`);
+                    } else {
+                        log(`❌ TRADE RESULT: LOSS - ${signal.signal} on ${signal.pair} | Loss: $${Math.abs(signal.actual_profit).toFixed(2)}`);
+                    }
+                    
+                    updateHistoryTable();
+                    updateStats(data.stats);
+                }
+            } catch (error) {
+                console.error('Error confirming trade:', error);
+            }
+        }
+
+        async function updateHistoryTable() {
+            try {
+                const response = await fetch('/get-history');
+                const data = await response.json();
+                
+                if (data.success) {
+                    const tableBody = document.getElementById('signalHistory');
+                    
+                    if (data.history.length === 0) {
+                        tableBody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: var(--text-dim);">No signals yet. Generate your first signal to start trading!</td></tr>';
+                        return;
+                    }
+                    
+                    tableBody.innerHTML = '';
+                    
+                    data.history.forEach((signal, index) => {
+                        const row = document.createElement('tr');
+                        
+                        let resultClass = '';
+                        let resultText = signal.result;
+                        let profitText = signal.actual_profit === 0 ? '-' : `$${Math.abs(signal.actual_profit).toFixed(2)}`;
+                        
+                        if (signal.result === 'WIN') {
+                            resultClass = 'result-win';
+                            profitText = `+$${signal.actual_profit.toFixed(2)}`;
+                        } else if (signal.result === 'LOSS') {
+                            resultClass = 'result-loss';
+                            profitText = `-$${Math.abs(signal.actual_profit).toFixed(2)}`;
+                        } else {
+                            resultClass = 'result-pending';
+                        }
+                        
+                        row.innerHTML = `
+                            <td>${signal.time}</td>
+                            <td>${signal.pair}</td>
+                            <td>${signal.strategy}</td>
+                            <td class="${signal.signal === 'CALL' ? 'call-signal' : 'put-signal'}">${signal.signal}</td>
+                            <td>$${signal.amount.toFixed(2)}</td>
+                            <td class="${resultClass}">${profitText}</td>
+                            <td class="${resultClass}">${resultText}</td>
+                        `;
+                        
+                        tableBody.appendChild(row);
+                    });
+                }
+            } catch (error) {
+                console.error('Error updating history:', error);
+            }
+        }
+
+        function updateStats(stats) {
+            document.getElementById('totalSignals').textContent = stats.total_signals;
+            document.getElementById('winRate').textContent = stats.win_rate + '%';
+            document.getElementById('totalProfit').textContent = '$' + stats.total_profit;
+            document.getElementById('winStreak').textContent = stats.win_streak;
+            
+            // Color code profit
+            const profitElement = document.getElementById('totalProfit');
+            if (stats.total_profit > 0) {
+                profitElement.style.color = 'var(--success)';
+            } else if (stats.total_profit < 0) {
+                profitElement.style.color = 'var(--danger)';
+            }
+        }
+
+        function activateSureShotMode() {
+            sureShotMode = true;
+            document.getElementById('strategy').value = 'sureshot';
+            updateStrategyInfo();
+            
+            display("output", "🎯 ACTIVATING SURE SHOT MODE...\n━━━━━━━━━━━━━━━━━━━━━━\n🔍 Python backend engaging maximum precision...");
+            log("🎯 SURE SHOT MODE ACTIVATED - 92% Win Rate Engaged!");
+
+            setTimeout(() => {
+                generateSignal();
+            }, 2000);
+        }
+
+        function updateStrategyInfo() {
+            const strategy = document.getElementById('strategy').value;
+            // This would need to be implemented with strategy data from backend
+        }
+
+        function toggleAutoMode() {
+            autoMode = !autoMode;
+            const autoBtn = document.getElementById('autoBtn');
+            
+            if (autoMode) {
+                autoBtn.innerHTML = '<span>⏸️ AUTO: ON</span>';
+                autoBtn.classList.add('active');
+                log('🔄 Auto trading mode ACTIVATED - Python backend generating signals every 2 minutes');
+                
+                generateSignal();
+                autoInterval = setInterval(generateSignal, 120000);
+            } else {
+                autoBtn.innerHTML = '<span>⏯️ AUTO: OFF</span>';
+                autoBtn.classList.remove('active');
+                log('⏹️ Auto trading mode DEACTIVATED');
+                
+                if (autoInterval) {
+                    clearInterval(autoInterval);
+                }
+            }
+        }
+
+        // Initialize when page loads
+        window.addEventListener('DOMContentLoaded', function() {
+            initTradingView();
+            updateHistoryTable();
+            
+            // Show notification after 3 seconds
+            setTimeout(() => {
+                document.getElementById('notification').style.display = 'block';
+            }, 3000);
+            
+            // Update strategy info when strategy changes
+            document.getElementById('strategy').addEventListener('change', updateStrategyInfo);
+            document.getElementById('pair').addEventListener('change', () => loadChart(get('pair')));
+        });
+    </script>
+</body>
+</html>

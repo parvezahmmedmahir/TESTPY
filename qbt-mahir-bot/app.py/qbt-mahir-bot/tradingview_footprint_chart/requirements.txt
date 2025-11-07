@@ -1,0 +1,3 @@
+# requirements.txt - Python libraries for the TradingView Footprint Chart
+
+# (No libraries required yet)
